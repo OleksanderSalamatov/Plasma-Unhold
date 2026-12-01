@@ -16,7 +16,7 @@ jobs:
         run: |
           pacman -Syu --noconfirm --needed base-devel git cmake qt6-base pyside6 shellcheck
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Qt version
         run: pacman -Q qt6-base pyside6
