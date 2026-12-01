@@ -51,7 +51,22 @@ and cleans up afterwards, without the cleanup counting as a click:
 
 ## Install
 
-### Arch Linux
+### Arch Linux: prebuilt package
+
+Download `plasma-unhold-*.pkg.tar.zst` from the
+[latest release](https://github.com/OleksanderSalamatov/Plasma-Unhold/releases/latest)
+and install it:
+
+```sh
+sudo pacman -U plasma-unhold-*.pkg.tar.zst
+```
+
+Each release is built against Arch's `qt6-base` at the time of release (the
+release notes say which version). It works with that Qt or newer, so update
+your system first if it's behind. The package isn't signed; `SHA256SUMS` in
+the release lists its checksum.
+
+### Arch Linux: build from source
 
 ```sh
 git clone https://github.com/OleksanderSalamatov/Plasma-Unhold.git
@@ -198,6 +213,19 @@ ctest --test-dir build-test --output-on-failure
 
 Both run headless (`QT_QPA_PLATFORM=offscreen`). CI runs them on Arch Linux
 weekly, to catch breakage from new Qt releases.
+
+## Releasing
+
+Bump `pkgver` in `PKGBUILD` (and `VERSION` in `CMakeLists.txt`), commit, then
+push a matching tag:
+
+```sh
+git tag v0.4.0
+git push origin v0.4.0
+```
+
+The Release workflow checks that the tag matches `pkgver`, runs the tests,
+builds the package on current Arch and publishes it with `SHA256SUMS`.
 
 ## AI disclosure
 

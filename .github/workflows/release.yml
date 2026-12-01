@@ -1,0 +1,58 @@
+name: Release
+
+# Push a tag matching the PKGBUILD version to publish a release:
+#   git tag v0.4.0 && git push origin v0.4.0
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install dependencies
+        run: |
+          pacman -Syu --noconfirm --needed base-devel git github-cli cmake qt6-base pyside6
+
+      - uses: actions/checkout@v7
+
+      - name: Check that the tag matches the PKGBUILD version
+        run: |
+          pkgver=$(sed -n 's/^pkgver=//p' PKGBUILD)
+          if [ "$GITHUB_REF_NAME" != "v$pkgver" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match PKGBUILD pkgver=$pkgver"
+            exit 1
+          fi
+
+      - name: Build and test
+        run: |
+          cmake -S . -B build-test -DBUILD_TESTING=ON
+          cmake --build build-test
+          ctest --test-dir build-test --output-on-failure
+
+      - name: Build the Arch package
+        run: |
+          useradd -m builder
+          chown -R builder .
+          su builder -c "makepkg --nodeps"
+          sha256sum *.pkg.tar.zst > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          qt=$(pacman -Q qt6-base | cut -d' ' -f2)
+          {
+            echo "Built on Arch Linux against qt6-base $qt."
+            echo
+            echo "Install: \`sudo pacman -U plasma-unhold-*.pkg.tar.zst\`, then \`unhold-ctl enable\`."
+            echo "Needs qt6-base $qt or newer. On an older Qt, update the system or build from source."
+          } > notes.md
+          gh release create "$GITHUB_REF_NAME" *.pkg.tar.zst SHA256SUMS \
+            --title "$GITHUB_REF_NAME" --notes "$(cat notes.md)" --generate-notes
