@@ -1,0 +1,16 @@
+# CMake build trees
+/build/
+/build-*/
+
+# makepkg working directories and output
+/src/
+/pkg/
+*.pkg.tar*
+*.log
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*~
+__pycache__/

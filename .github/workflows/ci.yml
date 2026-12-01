@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * 1" # weekly: catch breakage from new Qt releases on Arch
+
+jobs:
+  arch:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install dependencies
+        run: |
+          pacman -Syu --noconfirm --needed base-devel git cmake qt6-base pyside6 shellcheck
+
+      - uses: actions/checkout@v4
+
+      - name: Qt version
+        run: pacman -Q qt6-base pyside6
+
+      - name: Build and test
+        run: |
+          cmake -S . -B build-test -DBUILD_TESTING=ON
+          cmake --build build-test
+          ctest --test-dir build-test --output-on-failure
+
+      - name: Lint unhold-ctl
+        run: shellcheck tools/unhold-ctl
+
+      - name: Build the Arch package
+        run: |
+          useradd -m builder
+          chown -R builder .
+          su builder -c "makepkg --nodeps"
+          ls -l *.pkg.tar*

@@ -1,0 +1,72 @@
+#!/bin/bash
+# unhold-ctl: switch the desktop to the Unhold wrapper style and back,
+# remembering whatever widget style you had before.
+#
+#   unhold-ctl enable            wrap your current style (read from kdeglobals)
+#   unhold-ctl disable           restore the style Unhold was wrapping
+#   unhold-ctl status            show what's configured
+#   unhold-ctl set-base NAME     wrap NAME instead (see `unhold-ctl styles`)
+#   unhold-ctl styles            list installed Qt widget styles
+set -euo pipefail
+
+KEY=Unhold
+
+current_style() { kreadconfig6 --file kdeglobals --group KDE --key widgetStyle --default Breeze; }
+base_style()    { kreadconfig6 --file unholdrc   --group General --key BaseStyle --default Breeze; }
+is_unhold()     { [[ ${1,,} == "${KEY,,}" ]]; }
+
+apply() {
+    # Same notification System Settings sends: running KDE/Qt apps reload the style.
+    dbus-send --session --type=signal /KGlobalSettings org.kde.KGlobalSettings.notifyChange \
+        int32:2 int32:0 2>/dev/null || true
+    systemctl --user try-restart plasma-plasmashell.service 2>/dev/null || true
+    echo "Panel restarted. Restart other apps (or log out/in) if they haven't switched."
+}
+
+case "${1:-status}" in
+enable)
+    cur=$(current_style)
+    if is_unhold "$cur"; then
+        echo "Already enabled, wrapping '$(base_style)'."
+        exit 0
+    fi
+    kwriteconfig6 --file unholdrc --group General --key BaseStyle "$cur"
+    kwriteconfig6 --file kdeglobals --group KDE --key widgetStyle "$KEY"
+    echo "Unhold enabled, wrapping '$cur'."
+    apply
+    ;;
+disable)
+    cur=$(current_style)
+    if ! is_unhold "$cur"; then
+        echo "Not enabled (current style: '$cur')."
+        exit 0
+    fi
+    base=$(base_style)
+    kwriteconfig6 --file kdeglobals --group KDE --key widgetStyle "$base"
+    echo "Restored '$base'."
+    apply
+    ;;
+set-base)
+    [[ -n ${2:-} ]] || { echo "usage: unhold-ctl set-base NAME" >&2; exit 2; }
+    is_unhold "$2" && { echo "Unhold can't wrap itself." >&2; exit 2; }
+    kwriteconfig6 --file unholdrc --group General --key BaseStyle "$2"
+    echo "Base style set to '$2'."
+    is_unhold "$(current_style)" && apply
+    ;;
+styles)
+    ls /usr/lib/qt6/plugins/styles/ 2>/dev/null
+    echo "(Style keys can differ from file names; Fusion and Windows are built in.)"
+    ;;
+status)
+    cur=$(current_style)
+    if is_unhold "$cur"; then
+        echo "Enabled, wrapping '$(base_style)'."
+    else
+        echo "Disabled. Current style: '$cur'."
+    fi
+    ;;
+*)
+    sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
+    exit 2
+    ;;
+esac
